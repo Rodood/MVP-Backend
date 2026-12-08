@@ -23,5 +23,5 @@ class Jogo(Base):
 
     def __init__(self, nome:str, descricao:str, data_lancamento=None):
         self.nome = nome
-        self.data_lancamento = data_lancamento
         self.descricao = descricao
+        self.data_lancamento = data_lancamento
