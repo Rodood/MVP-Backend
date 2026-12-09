@@ -3,22 +3,27 @@ from typing import Optional, List
 from datetime import date, datetime
 from model.jogo import Jogo
 
+from schemas import GeneroSchema
+from schemas import PlataformaSchema
+
 class JogoViewSchema(BaseModel):
     id: int = 1
     nome: str = "Celeste"
-    data_lancamento: Optional[date] = Field(default=None, examples=[date(2018-1-25)])
+    data_lancamento: Optional[date] = Field(default=None, examples=["2018-01-25"])
 
 class JogoViewSchemaDetailed(JogoViewSchema):
     descricao: Optional[str] = "Jogo de plataforma que acompanha a jornada"
-    # mudar para pegar do Schema de cada depois de criar, idealmente como lista
     desenvolvedora: str = "Maddy Makes Games" 
-    generos: str = "Plataforma"
-    plataformas: str = "PC"
+    generos: List[GeneroSchema]
+    plataformas: List[PlataformaSchema]
 
 class JogoBuscaSchema(BaseModel):
     nome: Optional[str] = Field(default=None, examples=["Zelda"])
     genero: Optional[str] = Field(default=None, examples=["Aventura"])
     plataforma: Optional[str] = Field(default=None, examples=["Nintendo Switch"])
+
+class JogoId(BaseModel):
+    id: int
 
 class ListagemJogosSchema(BaseModel):
     jogos:List[JogoViewSchema]
@@ -41,8 +46,10 @@ def apresenta_jogo(jogo: Jogo):
         "data_lancamento": formatar_data_iso(jogo.data_lancamento),
         "descricao": jogo.descricao,
         "desenvolvedora": jogo.desenvolvedora.nome,
-        "generos": [{"genero": g.nome} for g in jogo.generos],
-        "plataformas": [{"plataforma": p.nome} for p in jogo.plataformas]
+        "generos": [{"id": g.id, "nome": g.nome} for g in jogo.generos],
+        "plataformas": [{"id": p.id, "nome": p.nome, 
+                         "data_lancamento": formatar_data_iso(p.data_lancamento)} 
+                         for p in jogo.plataformas]
     }
 
 def formatar_data_iso(valor: Optional[date | datetime]) -> Optional[str]:
