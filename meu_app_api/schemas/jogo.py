@@ -18,9 +18,9 @@ class JogoViewSchemaDetailed(JogoViewSchema):
     plataformas: List[PlataformaSchema]
 
 class JogoBuscaSchema(BaseModel):
-    nome: Optional[str] = Field(default=None, examples=["Zelda"])
-    genero: Optional[str] = Field(default=None, examples=["Aventura"])
-    plataforma: Optional[str] = Field(default=None, examples=["Nintendo Switch"])
+    nome: Optional[str] = Field(default=None, json_schema_extra={"example": "Zelda"})
+    genero: Optional[str] = Field(default=None, json_schema_extra={"example": "Aventura"})
+    plataforma: Optional[str] = Field(default=None, json_schema_extra={"example": "Nintendo Switch"})
 
 class JogoId(BaseModel):
     id: int
