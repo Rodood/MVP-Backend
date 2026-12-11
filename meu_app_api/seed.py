@@ -10,6 +10,8 @@ from datetime import date
 from model import (Session, Desenvolvedora, Genero, Plataforma, Jogo,
                    Usuario, PossuiConta, Registro)
 
+from werkzeug.security import generate_password_hash
+
 
 # ---------------------------------------------------------------------
 # Dados (equivalentes aos INSERTs do schema.sql)
@@ -83,7 +85,7 @@ JOGOS = [
 ]
 
 # Usuário de demonstração (a senha só vira hash de verdade na versão final)
-USUARIO_DEMO = ("demo@exemplo.com", "jogador_demo", "hash_de_exemplo",
+USUARIO_DEMO = ("demo@exemplo.com", "jogador_demo", "123456789",
                 date(2000, 5, 20))
 
 # (plataforma, nome da conta)
@@ -152,7 +154,7 @@ def popular_usuario_demo(session, jogos, plataformas):
     if usuario is not None:
         return  # já existe, nada a fazer
 
-    usuario = Usuario(email, username, senha, nascimento)
+    usuario = Usuario(email, username, generate_password_hash(senha), nascimento)
     session.add(usuario)
 
     for nome_plataforma, nome_conta in CONTAS_DEMO:
