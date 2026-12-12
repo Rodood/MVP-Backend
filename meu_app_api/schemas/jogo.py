@@ -1,15 +1,17 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List
-from datetime import date, datetime
+from datetime import date
 from model.jogo import Jogo
 
 from schemas import GeneroSchema
 from schemas import PlataformaSchema
+from schemas.utils import formatar_data_iso
 
 class JogoViewSchema(BaseModel):
     id: int = 1
     nome: str = "Celeste"
     data_lancamento: Optional[date] = Field(default=None, examples=["2018-01-25"])
+
 
 class JogoViewSchemaDetailed(JogoViewSchema):
     descricao: Optional[str] = "Jogo de plataforma que acompanha a jornada"
@@ -17,16 +19,20 @@ class JogoViewSchemaDetailed(JogoViewSchema):
     generos: List[GeneroSchema]
     plataformas: List[PlataformaSchema]
 
+
 class JogoBuscaSchema(BaseModel):
     nome: Optional[str] = Field(default=None, json_schema_extra={"example": "Zelda"})
     genero: Optional[str] = Field(default=None, json_schema_extra={"example": "Aventura"})
     plataforma: Optional[str] = Field(default=None, json_schema_extra={"example": "Nintendo Switch"})
 
+
 class JogoId(BaseModel):
     id: int
 
+
 class ListagemJogosSchema(BaseModel):
     jogos:List[JogoViewSchema]
+
 
 def apresenta_jogos(jogos: List[Jogo]):
     result = []
@@ -38,6 +44,7 @@ def apresenta_jogos(jogos: List[Jogo]):
         })
 
     return {"jogos": result}
+
 
 def apresenta_jogo(jogo: Jogo):
     return {
@@ -51,10 +58,3 @@ def apresenta_jogo(jogo: Jogo):
                          "data_lancamento": formatar_data_iso(p.data_lancamento)} 
                          for p in jogo.plataformas]
     }
-
-def formatar_data_iso(valor: Optional[date | datetime]) -> Optional[str]:
-    if valor is None:
-        return None
-    if isinstance(valor, datetime):
-        return valor.date().isoformat()
-    return valor.isoformat()

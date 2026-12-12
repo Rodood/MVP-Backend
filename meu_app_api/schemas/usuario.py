@@ -1,7 +1,10 @@
 from pydantic import BaseModel, Field
 from typing import Optional
-from datetime import date, datetime
+from datetime import date
 from model.usuario import Usuario
+
+from schemas.utils import formatar_data_iso
+
 import re
 
 PADRAO_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -44,6 +47,7 @@ class UsuarioDelSchema(BaseModel):
     message: str
     nome: str
 
+
 def apresenta_usuario(usuario: Usuario):
     return {
         "id": usuario.id,
@@ -52,13 +56,6 @@ def apresenta_usuario(usuario: Usuario):
         "data_nascimento": formatar_data_iso(usuario.data_nascimento),
     }
 
-
-def formatar_data_iso(valor: Optional[date | datetime]) -> Optional[str]:
-    if valor is None:
-        return None
-    if isinstance(valor, datetime):
-        return valor.date().isoformat()
-    return valor.isoformat()
 
 def validar_usuario(email=None, username=None, senha=None, data_nascimento=None):
     if email is not None and (len(email) > 140 or not PADRAO_EMAIL.match(

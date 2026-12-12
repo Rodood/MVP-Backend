@@ -1,5 +1,7 @@
-from schemas.genero import GeneroSchema
-from schemas.plataforma import PlataformaSchema
+from schemas.genero import GeneroSchema, GeneroBuscaSchema, ListagemGenerosSchema, \
+                            apresenta_generos
+from schemas.plataforma import PlataformaSchema, PlataformaBuscaSchema, ListagemPlataformasSchema, \
+                                apresenta_plataformas
 from schemas.jogo import JogoViewSchema, JogoViewSchemaDetailed, JogoBuscaSchema, \
                          ListagemJogosSchema, JogoId, apresenta_jogo, \
                          apresenta_jogos

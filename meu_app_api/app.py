@@ -17,12 +17,14 @@ CORS(app)
 home_tag = Tag(name="Documentação", description="Seleção de documentação: Swagger, Redoc ou RapiDoc")
 jogo_tag = Tag(name="Jogo", description="Visualização de jogos à base")
 usuario_tag = Tag(name="Usuario", description="Visualização e gerenciamento de usuários")
+genero_tag = Tag(name="Genero", description="Filtra os generos cadastrados")
+plataforma_tag = Tag(name="Plataforma", description="Filtra as plataformas cadastradas")
 
 @app.get('/', tags=[home_tag])
 def home():
     return redirect('/openapi')
 
-
+# region Jogos
 @app.get('/jogos', tags=[jogo_tag],
          responses={"200": ListagemJogosSchema})
 def get_jogos(query: JogoBuscaSchema):
@@ -92,9 +94,9 @@ def get_jogo(path: JogoId):
         return apresenta_jogo(jogo), 200
     finally:
         session.close()
+#endregion
 
-
-
+# region Usuario
 @app.post('/usuarios', tags=[usuario_tag],
           responses={"201": UsuarioSchema, "409": ErrorSchema, "400": ErrorSchema,
                      "422": ErrorSchema})
@@ -250,5 +252,65 @@ def del_usuario(path: UsuarioId, query:UsuarioIdentificacao):
         session.commit()
         logger.debug(f"Deletado usuário #{path.id}")
         return {"message": "Usuario removido", "nome": nome}, 200
+    finally:
+        session.close()
+#endregion
+
+@app.get('/generos', tags=[genero_tag],
+         responses={"200": ListagemGenerosSchema})
+def get_generos(query: GeneroBuscaSchema):
+    """Lista os generos existentes de jogos
+    
+    Lista os generos cadastrados, com filtro opcional por nome
+    """
+    logger.debug(f"Coletando generos")
+
+    genero_nome = query.nome
+    
+    session = Session()
+
+    try:
+        consulta = session.query(Genero)
+
+        if genero_nome:
+            consulta = consulta.filter(Genero.nome.icontains(genero_nome))
+
+        consulta = consulta.order_by(Genero.nome)
+        generos = consulta.all()
+        if not generos:
+            return {"generos": []}, 200
+        
+        logger.debug(f"%d generos encontrados" % len(generos))
+        return apresenta_generos(generos), 200
+    finally:
+        session.close()
+
+
+@app.get('/plataformas', tags=[plataforma_tag],
+         responses={"200": ListagemPlataformasSchema})
+def get_plataformas(query: PlataformaBuscaSchema):
+    """Lista as plataformas existentes de jogos
+    
+    Lista as plataformas cadastradas, com um filtro adicional por nome.
+    """
+    logger.debug(f"Coletando plataformas")
+
+    plataforma_nome = query.nome
+    
+    session = Session()
+
+    try:
+        consulta = session.query(Plataforma)
+
+        if plataforma_nome:
+            consulta = consulta.filter(Plataforma.nome.icontains(plataforma_nome))
+
+        consulta = consulta.order_by(Plataforma.nome)
+        plataformas = consulta.all()
+        if not plataformas:
+            return {"plataformas": []}, 200
+        
+        logger.debug(f"%d plataformas encontrados" % len(plataformas))
+        return apresenta_plataformas(plataformas), 200
     finally:
         session.close()
