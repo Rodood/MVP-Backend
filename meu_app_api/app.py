@@ -3,8 +3,7 @@ from flask import redirect
 
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
-
-from model import Session, Jogo, Genero, Plataforma, Usuario
+from model import Session, Jogo, Genero, Plataforma, Usuario, Registro
 from logger import logger
 from schemas import *
 from flask_cors import CORS
@@ -19,6 +18,7 @@ jogo_tag = Tag(name="Jogo", description="Visualização de jogos à base")
 usuario_tag = Tag(name="Usuario", description="Visualização e gerenciamento de usuários")
 genero_tag = Tag(name="Genero", description="Filtra os generos cadastrados")
 plataforma_tag = Tag(name="Plataforma", description="Filtra as plataformas cadastradas")
+registro_tag = Tag(name="Registro", description="Cria e gerencia os registros dos usuários")
 
 @app.get('/', tags=[home_tag])
 def home():
@@ -144,7 +144,7 @@ def cadastra_usuario(body: UsuarioCadastroSchema):
 
 
 @app.post('/login', tags=[usuario_tag],
-          responses={"200": UsuarioSchema, "401": ErrorSchema})
+          responses={"200": UsuarioSchema, "400": ErrorSchema, "401": ErrorSchema})
 def login_usuario(body: UsuarioLoginSchema):
     """Coloca uma conta de usuario no site
     
@@ -256,6 +256,7 @@ def del_usuario(path: UsuarioId, query:UsuarioIdentificacao):
         session.close()
 #endregion
 
+#region Generos&Plataformas
 @app.get('/generos', tags=[genero_tag],
          responses={"200": ListagemGenerosSchema})
 def get_generos(query: GeneroBuscaSchema):
@@ -314,3 +315,186 @@ def get_plataformas(query: PlataformaBuscaSchema):
         return apresenta_plataformas(plataformas), 200
     finally:
         session.close()
+
+#endregion
+
+#region Registro
+@app.post('/registros', tags=[registro_tag],
+          responses={"201": RegistroViewSchema, "400": ErrorSchema, "404": ErrorSchema,
+                     "409": ErrorSchema, "422": ErrorSchema})
+def cria_registro(query:UsuarioIdentificacao, body:RegistroCriaSchema):
+    """Cria um novo registro do usuário no banco de dados
+    
+    Identifica o usuário que está tentando criar um registro.
+    Permite que ele adicione uma avaliação e pensamentos de um jogo na conta.
+    A plataforma precisa ser do jogo.
+    O mesmo usuário não pode criar um mesmo registro do mesmo jogo e plataforma.
+    """
+
+    erro = validar_registro(body.status, body.nota, body.data_inicio, body.data_fim)
+    if erro:
+        logger.warning(f"Registro recusado: {erro}")
+        return{"message": erro}, 422
+
+    logger.debug(f"Criando registro...")
+    registro = Registro(
+        status=body.status,
+        nota=body.nota,
+        review=body.review,
+        data_inicio=body.data_inicio,
+        data_fim=body.data_fim
+    )
+
+    session = Session()
+    try:
+        usuario = session.query(Usuario).filter(Usuario.id == query.usuario_id).first()
+        if not usuario:
+            error_msg = "Usuário não identificado"
+            logger.warning(f"Não foi encontrada a id no banco: {error_msg}")
+            return {"message": error_msg}, 404
+
+        jogo_existe = session.query(Jogo).filter(Jogo.id == body.jogo_id).first()
+        if jogo_existe is None:
+            error_msg = "Jogo não identificado"
+            logger.warning(f"Não foi encontrada a id no banco: {error_msg}")
+            return {"message": error_msg}, 404
+
+        plataformas_ids =  [p.id for p in jogo_existe.plataformas]
+        if body.plataforma_id not in plataformas_ids:
+            error_msg = "Jogo não pertence a plataforma"
+            logger.warning(f"Não foi encontrada a id no banco: {error_msg}")
+            return {"message": error_msg}, 400
+
+        registro.usuario_id = usuario.id
+        registro.jogo_id = jogo_existe.id
+        registro.plataforma_id = body.plataforma_id
+        session.add(registro)
+
+        session.commit()
+        logger.debug(f"Registro criado com sucesso!")
+        return apresenta_registro(registro), 201
+    except IntegrityError as e:
+        error_msg = "Esse registro já foi feito por esse usuário"
+        logger.warning(f"Erro ao adicionar registro: {error_msg}")
+        session.rollback()
+        return {"message": error_msg}, 409
+    finally:
+        session.close()
+
+
+@app.get('/registros', tags=[registro_tag],
+         responses={"200": ListagemRegistrosSchema, "422": ErrorSchema})
+def get_registros(query: RegistroBuscaSchema):
+    """Lista os registros criados pelo usuário
+    
+    Retorna os registros com o mais recente primeiro.
+    Retorna uma lista vazia se não identificar o usuário.
+    Pode ser aplicado também um filtro dos status para separar os jogos do usuário por categoria.
+    """
+    erro = validar_registro(query.status)
+    if erro:
+        logger.warning(f"Registro recusado: {erro}")
+        return{"message": erro}, 422
+
+    logger.debug(f"Coletando registros")
+    
+    registro_usuario = query.usuario_id
+    status = query.status
+
+    session = Session()
+
+    try:
+        consulta = session.query(Registro).filter(Registro.usuario_id == registro_usuario)
+        
+        if status:
+            consulta = consulta.filter(Registro.status == status)
+
+        consulta = consulta.order_by(Registro.id.desc())
+        registros = consulta.all()
+        if not registros:
+            return {"registros": []}, 200
+
+        logger.debug(f"%d registros encontrados" % len(registros))
+        return apresenta_registros(registros), 200
+    finally:
+        session.close()
+
+
+@app.patch('/registros/<int:id>', tags=[registro_tag],
+           responses={"200": RegistroViewSchema, "403": ErrorSchema, 
+                      "404": ErrorSchema, "422": ErrorSchema})
+def modifica_registro(path: RegistroId, query: UsuarioIdentificacao, 
+                      body:RegistroModificaSchema):
+    """Modifica o registro criado pelo usuário
+    
+    Verifica se o registro existe e se o usuário pode modificar ele.
+    Caso possa, modifica os valores do registro para condizer com as novas informações
+    """
+    session = Session()
+    try:
+        registro = session.query(Registro).filter(Registro.id == path.id).first()
+
+        if not registro:
+            error_msg = "Registro não encontrado"
+            logger.warning(f"Id do registro não encontrada{error_msg}")
+            return {"message": error_msg}, 404
+
+        if registro.usuario_id != query.usuario_id:
+            error_msg = "Usuário sem permissão"
+            logger.warning(f"Usuário realizando requisição não criou o registro{error_msg}")
+            return {"message": error_msg}, 403
+
+        if body.status is not None:
+            registro.status = body.status
+        if body.nota is not None:
+            registro.nota = body.nota
+        if body.data_inicio is not None:
+            registro.data_inicio = body.data_inicio
+        if body.data_fim is not None:
+            registro.data_fim = body.data_fim
+
+        if body.review is not None:
+            registro.review = body.review.strip()
+
+        erro = validar_registro(registro.status, registro.nota, registro.data_inicio, registro.data_fim)
+        if erro:
+            logger.warning(f"Registro recusado: {erro}")
+            return{"message": erro}, 422
+
+        session.commit()
+        return apresenta_registro(registro), 200
+    finally:
+        session.close()
+    
+
+@app.delete('/registros/<int:id>', tags=[registro_tag],
+            responses={"200": RegistroDelSchema, "403": ErrorSchema, "404": ErrorSchema})
+def delete_registro(path: RegistroId, query:UsuarioIdentificacao):
+    """Deleta o registro do usuário
+    
+    Verifica se o usuário requisitando é dono do registro.
+    Caso seja e o registro exista, deleta ele do banco de dados.
+    """
+    logger.debug(f"Deletando o registro de id: #{path.id}")
+
+    session = Session()
+    try:
+        registro = session.query(Registro).filter(Registro.id == path.id).first()
+        if not registro:
+            error_msg = "Registro não encontrado"
+            logger.warning(f"Id do registro não encontrada{error_msg}")
+            return {"message": error_msg}, 404
+        
+        if registro.usuario_id != query.usuario_id:
+            error_msg = "Usuário sem permissão"
+            logger.warning(f"Usuário realizando requisição não criou o registro{error_msg}")
+            return {"message": error_msg}, 403
+
+        session.delete(registro)
+        session.commit()
+        logger.debug(f"Deletado registro #{path.id}")
+        return {"message": "Registro deletado", "id": path.id}, 200
+    finally:
+        session.close()
+
+#endregion
